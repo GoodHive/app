@@ -51,6 +51,27 @@ const ADMIN_EDITABLE_FIELDS = [
 
 const APPROVED_STATUSES = ["approved", "active"];
 
+interface JobStatusChange {
+  id: string;
+  from_status: string | null;
+  to_status: string;
+  actor_role: string;
+  note: string | null;
+  created_at: string;
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  draft: "Draft",
+  pending_review: "Pending review",
+  approved: "Approved",
+  rejected: "Rejected",
+  active: "Active (live)",
+  closed: "Closed",
+  deleted: "Deleted",
+  published: "Published",
+  unpublished: "Unpublished",
+};
+
 export default function AdminEditJobPage() {
   const params = useParams();
   const router = useRouter();
@@ -62,6 +83,8 @@ export default function AdminEditJobPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isReviewing, setIsReviewing] = useState(false);
   const [reviewFeedback, setReviewFeedback] = useState("");
+  const [statusHistory, setStatusHistory] = useState<JobStatusChange[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const breadcrumbLabels =
     job || initialJob
       ? {
@@ -96,6 +119,27 @@ export default function AdminEditJobPage() {
         });
     }
   }, [job_id, router]);
+
+  const fetchStatusHistory = async () => {
+    try {
+      const res = await fetch(`/api/admin/jobs/${job_id}/status-changes`);
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && Array.isArray(data.data)) {
+        setStatusHistory(data.data);
+      }
+    } catch (err) {
+      console.error("Failed to fetch status history", err);
+    } finally {
+      setHistoryLoaded(true);
+    }
+  };
+
+  useEffect(() => {
+    if (job_id) {
+      void fetchStatusHistory();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job_id]);
 
   const hasChanges = useMemo(() => {
     if (!job || !initialJob) return false;
@@ -211,6 +255,7 @@ export default function AdminEditJobPage() {
             }
           : current,
       );
+      void fetchStatusHistory();
       toast.success(
         action === "approve"
           ? "Job approved. It stays unpublished until the company completes blockchain activation."
@@ -505,6 +550,41 @@ export default function AdminEditJobPage() {
               </ul>
             </div>
           </div>
+        </div>
+
+        {/* Status History Section */}
+        <div className="rounded-lg bg-white p-4 shadow sm:p-6">
+          <h3 className="mb-6 text-xl font-semibold">Status History</h3>
+          {!historyLoaded ? (
+            <p className="text-sm text-gray-500">Loading status history…</p>
+          ) : statusHistory.length === 0 ? (
+            <p className="text-sm text-gray-500">
+              No status changes recorded yet. Transitions (submitted,
+              approved, activated, closed, deleted) will appear here with
+              the date and who made them.
+            </p>
+          ) : (
+            <ol className="space-y-3">
+              {statusHistory.map((change) => (
+                <li
+                  key={change.id}
+                  className="flex flex-col gap-1 border-l-2 border-amber-400 pl-4 sm:flex-row sm:items-baseline sm:gap-3"
+                >
+                  <span className="text-sm font-medium text-gray-900">
+                    {change.from_status
+                      ? `${STATUS_LABELS[change.from_status] ?? change.from_status} → `
+                      : ""}
+                    {STATUS_LABELS[change.to_status] ?? change.to_status}
+                  </span>
+                  <span className="text-sm text-gray-500">
+                    {new Date(change.created_at).toLocaleString()} · by{" "}
+                    {change.actor_role}
+                    {change.note ? ` · ${change.note}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
 
         <div className="rounded-lg bg-white p-4 shadow sm:p-6">
