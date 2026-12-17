@@ -112,6 +112,8 @@ export default function AdminAllJobs() {
         return { label: "Active", status: "active" };
       case "closed":
         return { label: "Closed", status: "closed" };
+      case "hired":
+        return { label: "Filled", status: "hired" };
       default:
         return { label: "Draft", status: "draft" };
     }

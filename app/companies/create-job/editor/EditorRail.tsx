@@ -176,7 +176,7 @@ export function EditorRail(props: EditorRailProps) {
         </div>
       )}
 
-      {isOnChain && props.blockchainJobId && (status === "active" || status === "closed") && (
+      {isOnChain && props.blockchainJobId && (status === "active" || status === "closed" || status === "hired") && (
         <EscrowCard
           jobId={props.jobId}
           blockchainJobId={props.blockchainJobId}
@@ -203,13 +203,15 @@ export function EditorRail(props: EditorRailProps) {
         </div>
       )}
 
-      {(status === "active" || status === "closed") && (
+      {(status === "active" || status === "closed" || status === "hired") && (
         <div className={railCard}>
           <div className={railTitle}>Visibility</div>
           <p className="mb-3.5 mt-2 text-[13.5px] leading-normal text-[#3A372F]">
             {status === "active"
               ? "This job is live and accepting applications."
-              : "This job is closed. Talent can't find or apply to it."}
+              : status === "hired"
+                ? "This role is filled. It stays visible on GoodHive with a Filled badge and no longer accepts applications."
+                : "This job is closed. It stays visible on GoodHive with a Closed badge and no longer accepts applications."}
           </p>
           {status === "active" && (
             <button type="button" onClick={props.onUnpublish} disabled={busy} className={ui.btnDanger}>

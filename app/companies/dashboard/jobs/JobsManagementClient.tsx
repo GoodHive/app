@@ -71,7 +71,12 @@ function getPrimaryAction(job: CompanyDashboardJob) {
 
   return {
     disabled: true,
-    label: job.reviewStatus === "closed" ? "Closed" : "In Review",
+    label:
+      job.reviewStatus === "hired"
+        ? "Filled"
+        : job.reviewStatus === "closed"
+          ? "Closed"
+          : "In Review",
     type: "button" as const,
   };
 }
@@ -86,6 +91,7 @@ export default function JobsManagementClient({
   const [jobs, setJobs] = useState(initialJobs);
   const [isSubmittingJobId, setIsSubmittingJobId] = useState<string | null>(null);
   const [isClosingJobId, setIsClosingJobId] = useState<string | null>(null);
+  const [isHiringJobId, setIsHiringJobId] = useState<string | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [assignJobId, setAssignJobId] = useState<string | null>(null);
   const [activateJobId, setActivateJobId] = useState<string | null>(null);
@@ -176,7 +182,7 @@ export default function JobsManagementClient({
     const confirmed = await confirm({
       title: `Close "${job.title}"?`,
       description:
-        "It will be unpublished and no longer visible to talent. Closing doesn't touch any funds in escrow.",
+        "It will stop accepting applications and stay visible on GoodHive with a Closed badge. Closing doesn't touch any funds in escrow. If you hired someone, use Mark as Filled instead.",
       confirmLabel: "Close job",
       tone: "danger",
     });
@@ -198,6 +204,34 @@ export default function JobsManagementClient({
       toast.error(error instanceof Error ? error.message : "Failed to close job");
     } finally {
       setIsClosingJobId(null);
+    }
+  };
+
+  const handleHireJob = async (job: CompanyDashboardJob) => {
+    const confirmed = await confirm({
+      title: `Mark "${job.title}" as filled?`,
+      description:
+        "Use this when you hired for the role. It will stop accepting applications, stay visible on GoodHive with a Filled badge, and applicants will be notified that the role has been filled.",
+      confirmLabel: "Mark as filled",
+    });
+    if (!confirmed) return;
+    setIsHiringJobId(job.id);
+    try {
+      const response = await fetch(`/api/jobs/${job.id}/hire`, { method: "POST" });
+      const payload = (await response.json()) as { error?: string; success?: boolean };
+      if (!response.ok || !payload.success) {
+        throw new Error(payload.error ?? "Failed to mark job as filled");
+      }
+      setJobs((currentJobs) =>
+        currentJobs.map((j) =>
+          j.id === job.id ? { ...j, reviewStatus: "hired" } : j,
+        ),
+      );
+      toast.success("Job marked as filled");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to mark job as filled");
+    } finally {
+      setIsHiringJobId(null);
     }
   };
 
@@ -454,7 +488,18 @@ export default function JobsManagementClient({
                         </button>
                       )}
 
-                      {job.reviewStatus !== "closed" && job.reviewStatus !== "draft" ? (
+                      {job.reviewStatus !== "hired" && job.reviewStatus !== "draft" && job.reviewStatus !== "pending_review" && job.reviewStatus !== "rejected" ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleHireJob(job)}
+                          disabled={isHiringJobId === job.id}
+                          className="inline-flex items-center gap-2 rounded-full border border-emerald-200 px-4 py-2 text-sm font-medium text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {isHiringJobId === job.id ? "Marking..." : "Mark as Filled"}
+                        </button>
+                      ) : null}
+
+                      {job.reviewStatus !== "closed" && job.reviewStatus !== "hired" && job.reviewStatus !== "draft" ? (
                         <button
                           type="button"
                           onClick={() => void handleCloseJob(job)}

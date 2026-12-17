@@ -37,6 +37,7 @@ export interface IJobOffer {
   block_id: number;
   published: boolean;
   review_status?: string;
+  is_test?: boolean;
   admin_feedback?: string | null;
   reviewed_at?: string | null;
   reviewed_by?: string | null;

@@ -951,7 +951,7 @@ export const JobForm = ({
                 {isOnChain ? "Add provision fund" : "Publish to blockchain"}
               </button>
             )}
-            {(isLiveJob || currentReviewStatus === "closed") && (
+            {(isLiveJob || currentReviewStatus === "closed" || currentReviewStatus === "hired") && (
               <button
                 type="button"
                 data-tour="job-save-draft"

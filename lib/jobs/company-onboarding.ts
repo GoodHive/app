@@ -34,9 +34,9 @@ function jobStage(job: {
   const onChain = Boolean(job.payment_token_address);
   if (job.review_status === "active") return 4;
   // Closing unpublishes a job that was live; it still counts as done.
-  if (job.review_status === "closed" && onChain) return 4;
+  if ((job.review_status === "closed" || job.review_status === "hired") && onChain) return 4;
   if (onChain) return 3;
-  if (job.review_status === "approved" || job.review_status === "closed") return 2;
+  if (job.review_status === "approved" || job.review_status === "closed" || job.review_status === "hired") return 2;
   if (job.review_status === "pending_review") return 1;
   return 0;
 }

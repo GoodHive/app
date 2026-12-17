@@ -102,6 +102,7 @@ const statusBadgeClasses: Record<string, string> = {
   rejected: "bg-red-50 text-red-700",
   unpublished: "bg-gray-100 text-gray-500",
   closed: "bg-gray-100 text-gray-600",
+  hired: "bg-emerald-50 text-emerald-700",
   draft: "bg-gray-100 text-gray-600",
   failed: "bg-red-50 text-red-700",
   confirmed: "bg-green-50 text-green-700",

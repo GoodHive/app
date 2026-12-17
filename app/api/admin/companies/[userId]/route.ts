@@ -82,6 +82,7 @@ const createEmptyJobSummary = () => ({
   active: 0,
   rejected: 0,
   closed: 0,
+  hired: 0,
   draft: 0,
 });
 
@@ -114,6 +115,9 @@ const buildJobSummary = (jobs: RecentJobRow[]) => {
         break;
       case "closed":
         summary.closed += 1;
+        break;
+      case "hired":
+        summary.hired += 1;
         break;
       case "draft":
       default:

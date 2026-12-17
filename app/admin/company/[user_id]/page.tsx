@@ -50,7 +50,8 @@ type JobReviewStatus =
   | "approved"
   | "rejected"
   | "active"
-  | "closed";
+  | "closed"
+  | "hired";
 
 type CompanyJobSummary = {
   total: number;
@@ -60,6 +61,7 @@ type CompanyJobSummary = {
   active: number;
   rejected: number;
   closed: number;
+  hired: number;
   draft: number;
 };
 
@@ -133,6 +135,7 @@ const getJobStatusTone = (status: JobReviewStatus): StatusTone => {
   switch (status) {
     case "active":
     case "approved":
+    case "hired":
       return "success";
     case "pending_review":
       return "warn";

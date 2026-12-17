@@ -16,6 +16,7 @@ const badgeClasses: Record<string, string> = {
   confirmed: "bg-green-50 text-green-700",
   draft: "bg-gray-100 text-gray-600",
   closed: "bg-gray-100 text-gray-600",
+  hired: "bg-emerald-50 text-emerald-700",
 };
 
 function normalizeStatus(status: string) {

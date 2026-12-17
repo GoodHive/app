@@ -72,6 +72,7 @@ const STATUS_PILL: Record<JobReviewStatus, { label: string; className: string; d
   rejected: { label: "Changes requested", className: "bg-[#FEF3F2] text-[#B42318]", dot: "bg-[#B42318]" },
   active: { label: "Live", className: "bg-[#E7F6EC] text-[#146C35]", dot: "bg-[#1F9D4C]" },
   closed: { label: "Closed", className: "bg-[#EFEDE6] text-[#4A463C]" },
+  hired: { label: "Filled", className: "bg-[#E7F6EC] text-[#146C35]" },
 };
 
 export function StatusPill({ status }: { status: JobReviewStatus }) {

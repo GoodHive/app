@@ -31,7 +31,8 @@ type OpportunityJob = {
     | "approved"
     | "rejected"
     | "active"
-    | "closed";
+    | "closed"
+    | "hired";
   roleLabels: string[];
   title: string | null;
   type_engagement: string | null;
@@ -72,6 +73,14 @@ function getStatusMeta(job: OpportunityJob) {
       dotClass: "bg-amber-500",
       label: "Pending review",
       labelClass: "bg-amber-50 text-amber-700 ring-amber-100",
+    };
+  }
+
+  if (job.reviewStatus === "hired") {
+    return {
+      dotClass: "bg-emerald-500",
+      label: "Filled",
+      labelClass: "bg-emerald-50 text-emerald-700 ring-emerald-100",
     };
   }
 

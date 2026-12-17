@@ -17,6 +17,10 @@ export const REVIEW_STATUS_META: Record<
     badgeClassName: "bg-slate-200 text-slate-700 border border-slate-300",
     label: "Closed",
   },
+  hired: {
+    badgeClassName: "bg-emerald-100 text-emerald-700 border border-emerald-200",
+    label: "Filled",
+  },
   draft: {
     badgeClassName: "bg-slate-100 text-slate-700 border border-slate-200",
     label: "Draft",

@@ -47,6 +47,7 @@ const ADMIN_EDITABLE_FIELDS = [
   "currency",
   "published",
   "image_url",
+  "is_test",
 ] as const;
 
 const APPROVED_STATUSES = ["approved", "active"];
@@ -67,6 +68,7 @@ const STATUS_LABELS: Record<string, string> = {
   rejected: "Rejected",
   active: "Active (live)",
   closed: "Closed",
+  hired: "Filled (hired)",
   deleted: "Deleted",
   published: "Published",
   unpublished: "Unpublished",
@@ -82,6 +84,7 @@ export default function AdminEditJobPage() {
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isReviewing, setIsReviewing] = useState(false);
+  const [isMarkingHired, setIsMarkingHired] = useState(false);
   const [reviewFeedback, setReviewFeedback] = useState("");
   const [statusHistory, setStatusHistory] = useState<JobStatusChange[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
@@ -267,6 +270,48 @@ export default function AdminEditJobPage() {
       );
     } finally {
       setIsReviewing(false);
+    }
+  };
+
+  const handleMarkHired = async () => {
+    if (
+      !window.confirm(
+        "Mark this job as filled (hired)? It stays visible publicly with a Filled badge, stops accepting applications, and applicants + the company are notified.",
+      )
+    ) {
+      return;
+    }
+    setIsMarkingHired(true);
+    try {
+      const response = await fetch(`/api/admin/jobs/${job_id}/hire`, {
+        method: "POST",
+      });
+      if (response.status === 401) {
+        router.push("/admin/login");
+        return;
+      }
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.error || "Failed to mark job as filled");
+      }
+      setJob((current) =>
+        current
+          ? { ...current, published: false, review_status: "hired" }
+          : current,
+      );
+      setInitialJob((current) =>
+        current
+          ? { ...current, published: false, review_status: "hired" }
+          : current,
+      );
+      void fetchStatusHistory();
+      toast.success("Job marked as filled. Applicants and company notified.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to mark job as filled",
+      );
+    } finally {
+      setIsMarkingHired(false);
     }
   };
 
@@ -516,6 +561,19 @@ export default function AdminEditJobPage() {
               />
             </div>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:space-x-4">
+              <Label htmlFor="is_test" className="flex-grow">
+                Test job (hidden from public site)
+              </Label>
+              <Switch
+                id="is_test"
+                name="is_test"
+                checked={Boolean(job.is_test)}
+                onCheckedChange={(checked) =>
+                  handleSwitchChange("is_test", checked)
+                }
+              />
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:space-x-4">
               <Label htmlFor="in_saving_stage" className="flex-grow">
                 In Saving Stage
               </Label>
@@ -547,6 +605,11 @@ export default function AdminEditJobPage() {
                   activation (publish + provision fund) from their dashboard
                   before the job goes live
                 </li>
+                <li>
+                  Closed and filled (hired) jobs stay visible on the public
+                  site with a Closed/Filled badge but cannot take applications.
+                  Test jobs never show publicly.
+                </li>
               </ul>
             </div>
           </div>
@@ -560,8 +623,8 @@ export default function AdminEditJobPage() {
           ) : statusHistory.length === 0 ? (
             <p className="text-sm text-gray-500">
               No status changes recorded yet. Transitions (submitted,
-              approved, activated, closed, deleted) will appear here with
-              the date and who made them.
+              approved, activated, closed, filled, deleted) will appear here
+              with the date and who made them.
             </p>
           ) : (
             <ol className="space-y-3">
@@ -623,6 +686,24 @@ export default function AdminEditJobPage() {
                 className="w-full sm:w-auto"
               >
                 Reject Job
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void handleMarkHired()}
+                disabled={
+                  isMarkingHired ||
+                  isSaving ||
+                  !["active", "approved", "closed"].includes(reviewStatus)
+                }
+                size="lg"
+                variant="outline"
+                className="w-full sm:w-auto"
+              >
+                {isMarkingHired
+                  ? "Working..."
+                  : reviewStatus === "hired"
+                    ? "Filled"
+                    : "Mark as Filled"}
               </Button>
             </div>
           </div>
