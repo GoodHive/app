@@ -42,7 +42,11 @@ import {
 } from "@/lib/mask-sensitive-content";
 import sql from "@/lib/db";
 import { normalizeJobDescriptionForDisplay } from "@/lib/jobs/format-job-content";
-import { JobReviewStatus, resolveJobReviewStatus } from "@/lib/jobs/review";
+import {
+  isEndedJobStatus,
+  JobReviewStatus,
+  resolveJobReviewStatus,
+} from "@/lib/jobs/review";
 
 interface JobPageData {
   adminFeedback: string | null;
@@ -70,6 +74,7 @@ interface JobPageData {
   postedAt: string | null;
   projectType: string | null;
   published: boolean;
+  isTest: boolean;
   reviewStatus: JobReviewStatus;
   sections: Array<{
     content: string;
@@ -368,6 +373,7 @@ async function getJob(jobId: string): Promise<JobPageData | null> {
       posted_at: string | null;
       project_type: string | null;
       published: boolean | null;
+      is_test: boolean | null;
       recruiter: boolean | string | null;
       review_status: string | null;
       skills: string | null;
@@ -395,6 +401,7 @@ async function getJob(jobId: string): Promise<JobPageData | null> {
         jo.posted_at,
         jo.published,
         jo.review_status,
+        jo.is_test,
         jo.admin_feedback,
         jo.talent,
         jo.mentor,
@@ -448,6 +455,7 @@ async function getJob(jobId: string): Promise<JobPageData | null> {
         WHERE user_id = ${jobData.user_id}::uuid
           AND id <> ${jobId}::uuid
           AND published = true
+          AND COALESCE(is_test, false) = false
         ORDER BY posted_at DESC
         LIMIT 3
       `,
@@ -489,6 +497,7 @@ async function getJob(jobId: string): Promise<JobPageData | null> {
       postedAt: jobData.posted_at,
       projectType: jobData.project_type,
       published: jobData.published === true,
+      isTest: jobData.is_test === true,
       recruiter: jobData.recruiter === true || jobData.recruiter === "true",
       relatedJobs: relatedJobsRows.map((row) => ({
         budget: Number(row.budget || 0),
@@ -633,7 +642,13 @@ export default async function JobPage({
 
   const viewer = await getViewerState(job);
 
-  if (!job.published && !viewer.canPreviewUnpublished) {
+  // Test jobs are internal only. Closed/filled jobs stay public with a
+  // badge (they cannot take applications); other unpublished jobs 404.
+  const isEnded = isEndedJobStatus(job.reviewStatus);
+  if (job.isTest && !viewer.canPreviewUnpublished) {
+    notFound();
+  }
+  if (!job.published && !isEnded && !viewer.canPreviewUnpublished) {
     notFound();
   }
 
@@ -843,7 +858,11 @@ export default async function JobPage({
                   </p>
                 ) : (
                   <p className="mt-5 text-sm text-amber-700/80">
-                    Live on GoodHive and ready for qualified candidates.
+                    {job.reviewStatus === "hired"
+                      ? "This role has been filled."
+                      : job.reviewStatus === "closed"
+                        ? "This job is closed and no longer accepting applications."
+                        : "Live on GoodHive and ready for qualified candidates."}
                   </p>
                 )}
               </div>
@@ -898,6 +917,27 @@ export default async function JobPage({
           <div className="mt-6 rounded-[28px] border border-rose-200 bg-rose-50 px-6 py-5 text-sm text-rose-700">
             <p className="font-semibold">Admin feedback</p>
             <p className="mt-2 whitespace-pre-wrap">{job.adminFeedback}</p>
+          </div>
+        ) : null}
+
+        {isEnded ? (
+          <div
+            className={`mt-6 rounded-[28px] border px-6 py-5 text-sm ${
+              job.reviewStatus === "hired"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : "border-slate-200 bg-slate-50 text-slate-700"
+            }`}
+          >
+            <p className="font-semibold">
+              {job.reviewStatus === "hired"
+                ? "This role has been filled"
+                : "This job is closed"}
+            </p>
+            <p className="mt-1">
+              {job.reviewStatus === "hired"
+                ? "The company hired for this role through GoodHive. It is no longer accepting applications — browse open jobs to find your next opportunity."
+                : "The company closed this job, so it is no longer accepting applications. Browse open jobs to find your next opportunity."}
+            </p>
           </div>
         ) : null}
 
@@ -1021,6 +1061,13 @@ export default async function JobPage({
               accessNotice={accessNotice}
               canEditJob={viewer.canEditJob}
               canMessageCompany={viewer.canMessageCompany}
+              endedLabel={
+                isEnded
+                  ? job.reviewStatus === "hired"
+                    ? "Filled"
+                    : "Closed"
+                  : null
+              }
               companyEmail={actionCompanyEmail}
               companyName={actionCompanyName}
               companyUserId={actionCompanyUserId}

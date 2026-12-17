@@ -44,10 +44,11 @@ export async function POST(request: NextRequest) {
       company_email: string | null;
       company_name: string | null;
       published: boolean | null;
+      review_status: string | null;
       title: string | null;
       user_id: string;
     }[]>`
-      SELECT jo.user_id, jo.title, jo.published,
+      SELECT jo.user_id, jo.title, jo.published, jo.review_status,
         COALESCE(NULLIF(TRIM(c.email), ''), NULLIF(TRIM(u.email), '')) AS company_email,
         COALESCE(c.designation, jo.company_name) AS company_name
       FROM goodhive.job_offers jo
@@ -57,7 +58,12 @@ export async function POST(request: NextRequest) {
       LIMIT 1
     `;
 
-    if (!job || job.published !== true) {
+    if (
+      !job ||
+      job.published !== true ||
+      job.review_status === "closed" ||
+      job.review_status === "hired"
+    ) {
       return NextResponse.json(
         { message: "This job isn't open for applications" },
         { status: 404 }

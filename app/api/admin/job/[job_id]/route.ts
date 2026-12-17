@@ -74,6 +74,7 @@ export async function PUT(
       currency,
       published,
       image_url,
+      is_test,
     } = body;
 
     const [previousJob] = await sql<{
@@ -100,7 +101,8 @@ export async function PUT(
         chain = ${chain},
         currency = ${currency},
         published = ${published},
-        image_url = ${image_url}
+        image_url = ${image_url},
+        is_test = COALESCE(${typeof is_test === "boolean" ? is_test : null}, is_test)
       WHERE id = ${job_id}
       RETURNING *
     `;

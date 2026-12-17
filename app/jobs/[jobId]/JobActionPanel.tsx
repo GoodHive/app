@@ -12,6 +12,8 @@ interface JobActionPanelProps {
   accessNotice: ConfidentialAccessNotice;
   canEditJob: boolean;
   canMessageCompany: boolean;
+  /** "Filled" / "Closed" when the job has ended; hides apply actions. */
+  endedLabel?: string | null;
   companyEmail: string;
   companyName: string;
   companyUserId: string;
@@ -36,6 +38,7 @@ export default function JobActionPanel({
   accessNotice,
   canEditJob,
   canMessageCompany,
+  endedLabel = null,
   companyEmail,
   companyName,
   companyUserId,
@@ -136,7 +139,16 @@ export default function JobActionPanel({
             </>
           ) : null}
 
-          {!isAdmin && !isCompanyOwner && isApprovedTalent && !hasApplied ? (
+          {endedLabel && !isAdmin && !isCompanyOwner ? (
+            <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-600">
+              <CheckCircle2 className="h-4 w-4" />
+              {endedLabel === "Filled"
+                ? "This role has been filled"
+                : "This job is closed"}
+            </span>
+          ) : null}
+
+          {!isAdmin && !isCompanyOwner && !endedLabel && isApprovedTalent && !hasApplied ? (
             <button
               type="button"
               onClick={() => setIsApplicationOpen(true)}
@@ -157,7 +169,7 @@ export default function JobActionPanel({
             </button>
           ) : null}
 
-          {!isAdmin && !isCompanyOwner && !isAuthenticated ? (
+          {!isAdmin && !isCompanyOwner && !endedLabel && !isAuthenticated ? (
             <button
               type="button"
               onClick={() =>
@@ -171,6 +183,7 @@ export default function JobActionPanel({
 
           {!isAdmin &&
           !isCompanyOwner &&
+          !endedLabel &&
           !hasApprovedCompany &&
           isAuthenticated &&
           !isApprovedTalent ? (

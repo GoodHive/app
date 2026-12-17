@@ -25,6 +25,7 @@ export interface ApiJobOffer {
   escrowAmount: boolean;
   user_id: string;
   in_saving_stage: boolean;
+  reviewStatus?: string | null;
   duration: string;
   typeEngagement: string;
   published: boolean;
@@ -119,13 +120,32 @@ export default function JobResult({
                     ? jobOffer.skills
                     : []
                 }
-                buttonText="Apply"
+                buttonText={
+                  jobOffer.reviewStatus === "hired"
+                    ? "Filled"
+                    : jobOffer.reviewStatus === "closed"
+                      ? "Closed"
+                      : "Apply"
+                }
                 walletAddress={jobOffer.walletAddress}
                 talent={jobOffer.talent}
                 mentor={jobOffer.mentor}
                 recruiter={jobOffer.recruiter}
                 escrowAmount={jobOffer.escrowAmount || false}
               />
+
+              {jobOffer.reviewStatus === "hired" ||
+              jobOffer.reviewStatus === "closed" ? (
+                <span
+                  className={`absolute right-3 top-3 z-10 rounded-full px-3 py-1 text-xs font-semibold text-white shadow-sm ${
+                    jobOffer.reviewStatus === "hired"
+                      ? "bg-emerald-600"
+                      : "bg-slate-700"
+                  }`}
+                >
+                  {jobOffer.reviewStatus === "hired" ? "Filled" : "Closed"}
+                </span>
+              ) : null}
 
               {/* Hover Effect Overlay */}
               <div className="absolute inset-0 bg-gradient-to-t from-amber-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl pointer-events-none"></div>

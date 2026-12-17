@@ -108,8 +108,13 @@ export async function fetchJobs({
     const talentFlag = normalizeBooleanFilter(talent);
     const openToTalentsFlag = normalizeBooleanFilter(openToTalents);
 
-    // Build dynamic WHERE conditions
-    let whereConditions = ["jo.published = true"];
+    // Build dynamic WHERE conditions.
+    // Closed/filled jobs stay visible with a badge (they are unpublished,
+    // so they cannot take applications); test jobs never show publicly.
+    let whereConditions = [
+      "(jo.published = true OR jo.review_status IN ('closed', 'hired'))",
+      "COALESCE(jo.is_test, false) = false",
+    ];
     let params: any[] = [];
     let paramIndex = 0;
 
@@ -271,15 +276,18 @@ export async function fetchJobs({
     const limit = Number(items);
     const offset = limit * (Number(page) - 1);
 
-    let orderClause = "ORDER BY jo.posted_at DESC NULLS LAST, jo.id DESC";
+    // Open jobs always list before closed/filled ones, whatever the sort.
+    const endedLast =
+      "CASE WHEN jo.review_status IN ('closed', 'hired') THEN 1 ELSE 0 END";
+    let orderClause = `ORDER BY ${endedLast}, jo.posted_at DESC NULLS LAST, jo.id DESC`;
     const normalizedSort = sort?.toLowerCase();
 
     if (normalizedSort === "oldest") {
-      orderClause = "ORDER BY jo.posted_at ASC NULLS LAST, jo.id ASC";
+      orderClause = `ORDER BY ${endedLast}, jo.posted_at ASC NULLS LAST, jo.id ASC`;
     } else if (normalizedSort === "budget_high") {
-      orderClause = "ORDER BY CAST(NULLIF(jo.budget, '') AS INTEGER) DESC NULLS LAST, jo.posted_at DESC";
+      orderClause = `ORDER BY ${endedLast}, CAST(NULLIF(jo.budget, '') AS INTEGER) DESC NULLS LAST, jo.posted_at DESC`;
     } else if (normalizedSort === "budget_low") {
-      orderClause = "ORDER BY CAST(NULLIF(jo.budget, '') AS INTEGER) ASC NULLS LAST, jo.posted_at DESC";
+      orderClause = `ORDER BY ${endedLast}, CAST(NULLIF(jo.budget, '') AS INTEGER) ASC NULLS LAST, jo.posted_at DESC`;
     }
 
     // Main query with company logo JOIN and published filter
@@ -320,6 +328,7 @@ export async function fetchJobs({
       posted_at: item.posted_at,
       in_saving_stage: item.in_saving_stage,
       published: item.published,
+      reviewStatus: item.review_status ?? null,
       block_id: item.block_id,
       currency: item.currency,
     }));
