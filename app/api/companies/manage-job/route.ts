@@ -1,5 +1,6 @@
 import sql from "@/lib/db";
 import { getSessionUser } from "@/lib/auth/sessionUtils";
+import { handleJobStatusChange } from "@/lib/jobs/status-changes";
 
 export async function PATCH(request: Request) {
   const sessionUser = await getSessionUser();
@@ -18,7 +19,7 @@ export async function PATCH(request: Request) {
   try {
     // Check if the job exists and belongs to the session user
     const existingJob = await sql`
-      SELECT id FROM goodhive.job_offers WHERE id = ${jobId} AND user_id = ${sessionUser.user_id};
+      SELECT id, title, company_name, review_status, published FROM goodhive.job_offers WHERE id = ${jobId} AND user_id = ${sessionUser.user_id};
     `;
 
     if (existingJob.length === 0) {
@@ -76,6 +77,23 @@ export async function PATCH(request: Request) {
       } catch (tokenAddressError) {
         console.warn("Could not update payment_token_address, column may not exist:", (tokenAddressError as Error).message);
       }
+    }
+
+    if (
+      typeof publish === "boolean" &&
+      existingJob[0] &&
+      existingJob[0].published !== publish
+    ) {
+      await handleJobStatusChange({
+        jobId,
+        jobTitle: existingJob[0].title,
+        companyName: existingJob[0].company_name,
+        fromStatus: existingJob[0].review_status ?? null,
+        toStatus: publish ? "published" : "unpublished",
+        actorUserId: sessionUser.user_id,
+        actorRole: "company",
+        note: "Published flag toggled by company",
+      });
     }
 
     const responsePayload: Record<string, unknown> = {

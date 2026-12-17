@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth/sessionUtils";
 import sql from "@/lib/db";
 import { canCompanyDeleteJob } from "@/lib/jobs/review";
+import { handleJobStatusChange } from "@/lib/jobs/status-changes";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,9 +27,11 @@ export async function DELETE(request: Request) {
     const [job] = await sql<{
       payment_token_address: string | null;
       review_status: string | null;
+      title: string | null;
+      company_name: string | null;
       user_id: string;
     }[]>`
-      SELECT user_id, review_status, payment_token_address
+      SELECT user_id, title, company_name, review_status, payment_token_address
       FROM goodhive.job_offers
       WHERE id = ${id}::uuid
       LIMIT 1
@@ -56,6 +59,19 @@ export async function DELETE(request: Request) {
       DELETE FROM goodhive.job_offers
       WHERE id = ${id}::uuid AND user_id = ${sessionUser.user_id}::uuid
     `;
+
+    await handleJobStatusChange(
+      {
+        jobId: id,
+        jobTitle: job.title,
+        companyName: job.company_name,
+        fromStatus: job.review_status,
+        toStatus: "deleted",
+        actorUserId: sessionUser.user_id,
+        actorRole: "company",
+      },
+      { adminEmail: true, notifyApplicants: true },
+    );
 
     return NextResponse.json({ message: "Job deleted" });
   } catch (error) {

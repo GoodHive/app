@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getSessionUser } from "@/lib/auth/sessionUtils";
 import sql from "@/lib/db";
+import { handleJobStatusChange } from "@/lib/jobs/status-changes";
 
 export async function POST(
   _request: NextRequest,
@@ -20,11 +21,13 @@ export async function POST(
 
     const jobRows = await sql<{
       id: string;
+      title: string | null;
+      company_name: string | null;
       payment_token_address: string | null;
       review_status: string | null;
       user_id: string;
     }[]>`
-      SELECT id, user_id, review_status, payment_token_address
+      SELECT id, user_id, title, company_name, review_status, payment_token_address
       FROM goodhive.job_offers
       WHERE id = ${jobId}::uuid
       LIMIT 1
@@ -79,6 +82,19 @@ export async function POST(
         posted_at = COALESCE(posted_at, NOW())
       WHERE id = ${jobId}::uuid
     `;
+
+    await handleJobStatusChange(
+      {
+        jobId,
+        jobTitle: job.title,
+        companyName: job.company_name,
+        fromStatus: job.review_status,
+        toStatus: "active",
+        actorUserId: sessionUser.user_id,
+        actorRole: "company",
+      },
+      { adminEmail: true },
+    );
 
     return NextResponse.json(
       { success: true, data: { jobId, reviewStatus: "active" } },

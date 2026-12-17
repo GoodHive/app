@@ -4,6 +4,7 @@ import { sendJobSubmittedForReviewEmail } from "@/lib/email/job-review";
 import { getSessionUser } from "@/lib/auth/sessionUtils";
 import sql from "@/lib/db";
 import { resolveJobReviewStatus } from "@/lib/jobs/review";
+import { handleJobStatusChange } from "@/lib/jobs/status-changes";
 
 export async function POST(
   _request: NextRequest,
@@ -76,6 +77,16 @@ export async function POST(
       WHERE id = ${jobId}::uuid
       RETURNING id, review_status
     `;
+
+    await handleJobStatusChange({
+      jobId,
+      jobTitle: job.title,
+      companyName: job.company_name,
+      fromStatus: reviewStatus,
+      toStatus: "pending_review",
+      actorUserId,
+      actorRole: "company",
+    });
 
     const companyRows = await sql<{ designation: string | null }[]>`
       SELECT designation

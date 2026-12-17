@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import sql from "@/lib/db";
 import { requireAdminAuth } from "@/app/lib/admin-auth";
 import { logAdminAction } from "@/app/lib/admin-audit";
+import { handleJobStatusChange } from "@/lib/jobs/status-changes";
 
 const ADMIN_LOCKED_FIELDS = [
   "payment_token_address",
@@ -75,6 +76,16 @@ export async function PUT(
       image_url,
     } = body;
 
+    const [previousJob] = await sql<{
+      published: boolean | null;
+      review_status: string | null;
+      title: string | null;
+      company_name: string | null;
+    }[]>`
+      SELECT published, review_status, title, company_name
+      FROM goodhive.job_offers WHERE id = ${job_id}
+    `;
+
     const updatedJob = await sql`
       UPDATE goodhive.job_offers
       SET
@@ -99,6 +110,22 @@ export async function PUT(
     }
 
     await logAdminAction({ action: "job.updated", targetType: "job", targetId: job_id });
+
+    if (
+      previousJob &&
+      typeof published === "boolean" &&
+      previousJob.published !== published
+    ) {
+      await handleJobStatusChange({
+        jobId: job_id,
+        jobTitle: title ?? previousJob.title,
+        companyName: previousJob.company_name,
+        fromStatus: previousJob.review_status,
+        toStatus: published ? "published" : "unpublished",
+        actorRole: "admin",
+        note: "Published flag toggled in admin",
+      });
+    }
 
     return NextResponse.json(updatedJob[0], { status: 200 });
   } catch (error) {
@@ -144,6 +171,36 @@ export async function DELETE(
     }
 
     await logAdminAction({ action: "job.deleted", targetType: "job", targetId: job_id });
+
+    const deletedJob = result[0] as {
+      user_id?: string;
+      title?: string | null;
+      company_name?: string | null;
+      review_status?: string | null;
+    };
+    const [clientRows] = await sql<{ email: string | null }[]>`
+      SELECT COALESCE(NULLIF(TRIM(c.email), ''), NULLIF(TRIM(u.email), '')) AS email
+      FROM goodhive.users u
+      LEFT JOIN goodhive.companies c ON c.user_id = u.userid
+      WHERE u.userid = ${deletedJob.user_id ?? null}::uuid
+      LIMIT 1
+    `.catch(() => [null]);
+    await handleJobStatusChange(
+      {
+        jobId: job_id,
+        jobTitle: deletedJob.title,
+        companyName: deletedJob.company_name,
+        fromStatus: deletedJob.review_status ?? null,
+        toStatus: "deleted",
+        actorRole: "admin",
+      },
+      {
+        notifyApplicants: true,
+        notifyClient: true,
+        clientUserId: deletedJob.user_id ?? null,
+        clientEmail: clientRows?.email ?? null,
+      },
+    );
 
     return NextResponse.json(
       { message: "Job deleted successfully" },

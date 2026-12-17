@@ -7,6 +7,7 @@ import {
 } from "@/lib/email/job-review";
 import sql from "@/lib/db";
 import { createNotification } from "@/lib/notifications";
+import { handleJobStatusChange } from "@/lib/jobs/status-changes";
 import { logAdminAction } from "@/app/lib/admin-audit";
 
 type ReviewAction = "approve" | "reject";
@@ -47,6 +48,7 @@ export async function POST(
       company_email: string | null;
       company_name: string | null;
       id: string;
+      review_status: string | null;
       title: string | null;
       user_id: string;
     }[]>`
@@ -55,6 +57,7 @@ export async function POST(
         jo.user_id,
         jo.title,
         jo.company_name,
+        jo.review_status,
         -- Fall back to the account email when the profile has none.
         COALESCE(NULLIF(TRIM(c.email), ''), NULLIF(TRIM(u.email), '')) AS company_email
       FROM goodhive.job_offers jo
@@ -98,6 +101,17 @@ export async function POST(
       WHERE id = ${jobId}::uuid
       RETURNING id, review_status, admin_feedback
     `;
+
+    await handleJobStatusChange({
+      jobId,
+      jobTitle: job.title,
+      companyName: job.company_name,
+      fromStatus: job.review_status,
+      toStatus: body.action === "approve" ? "approved" : "rejected",
+      actorUserId: reviewerId,
+      actorRole: "admin",
+      note: body.action === "reject" ? feedback || null : null,
+    });
 
     const jobTitle = job.title?.trim() || "GoodHive job";
     await createNotification({

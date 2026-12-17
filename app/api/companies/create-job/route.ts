@@ -1,4 +1,5 @@
 import sql from "@/lib/db";
+import { handleJobStatusChange } from "@/lib/jobs/status-changes";
 import { IJobSection } from "@/interfaces/job-offer";
 import { normalizeJobDescriptionForDisplay, normalizeJobSectionsForStorage } from "@/lib/jobs/format-job-content";
 import { requireApiSession } from "@/lib/auth/api-guards";
@@ -153,6 +154,17 @@ export async function POST(request: Request) {
     if (!jobId || !jobBlockId) {
       throw new Error("Failed to create job - no ID returned");
     }
+
+    await handleJobStatusChange({
+      jobId,
+      jobTitle: title,
+      companyName,
+      fromStatus: null,
+      toStatus: "draft",
+      actorUserId: userId,
+      actorRole: "company",
+      note: "Job created",
+    });
 
     // Insert job sections if provided
     if (normalizedSections.length > 0) {
