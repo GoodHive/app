@@ -40,7 +40,8 @@ export type JobReviewStatus =
   | "approved"
   | "rejected"
   | "active"
-  | "closed";
+  | "closed"
+  | "hired";
 
 export function resolveJobReviewStatus(
   value: unknown,
@@ -65,5 +66,20 @@ export function canCompanyDeleteJob(job: {
   review_status: string | null;
 }): boolean {
   if (job.payment_token_address) return false;
-  return job.review_status !== "active" && job.review_status !== "closed";
+  return (
+    job.review_status !== "active" &&
+    job.review_status !== "closed" &&
+    job.review_status !== "hired"
+  );
+}
+
+// Terminal states: the job is over (closed by the company, or filled).
+// Ended jobs stay visible on the public site with a closed/filled badge
+// (Benoit, 2026-12-15 — an empty platform looks bad, and the Merkl job
+// vanishing mid-interview is what prompted this), but they never accept
+// applications: both transitions set published = false.
+export const ENDED_JOB_STATUSES = ["closed", "hired"] as const;
+
+export function isEndedJobStatus(status: string | null | undefined): boolean {
+  return status === "closed" || status === "hired";
 }

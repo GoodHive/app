@@ -12,6 +12,7 @@ import { GOODHIVE_BASE_URL, sendEmail } from "@/lib/email/resend-sender";
 const STATUS_LABELS: Record<string, string> = {
   active: "is now live",
   closed: "has been closed",
+  hired: "has been filled",
   deleted: "has been deleted",
 };
 
@@ -32,7 +33,9 @@ export async function sendJobStatusAdminEmail(params: {
     `by the ${params.actorRole}). ` +
     (params.toStatus === "closed"
       ? "Applicants have been notified that the job is closed."
-      : "");
+      : params.toStatus === "hired"
+        ? "Applicants have been notified that the role has been filled."
+        : "");
   const text = `${message}\n\nJob: ${params.jobTitle}\nCompany: ${params.companyName ?? "unknown"}\nAdmin: ${adminUrl}`;
 
   await sendEmail({
@@ -55,14 +58,19 @@ export async function sendJobClosedApplicantEmail(params: {
   jobTitle: string;
   companyName?: string | null;
   deleted?: boolean;
+  hired?: boolean;
 }) {
   const jobsUrl = `${GOODHIVE_BASE_URL}/jobs`;
   const subject = params.deleted
     ? `Update on your application: "${params.jobTitle}"`
-    : `"${params.jobTitle}" has been closed`;
+    : params.hired
+      ? `"${params.jobTitle}" has been filled`
+      : `"${params.jobTitle}" has been closed`;
   const message = params.deleted
     ? `The job "${params.jobTitle}" you applied to has been removed from GoodHive, so your application will not move forward. Thank you for applying — new jobs are posted regularly.`
-    : `The job "${params.jobTitle}" you applied to has been closed by the company, so your application will not move forward. Thank you for applying — new jobs are posted regularly.`;
+    : params.hired
+      ? `The role "${params.jobTitle}" you applied to has been filled, so your application will not move forward. Thank you for applying — new jobs are posted regularly.`
+      : `The job "${params.jobTitle}" you applied to has been closed by the company, so your application will not move forward. Thank you for applying — new jobs are posted regularly.`;
   const text = `${message}\n\nBrowse open jobs: ${jobsUrl}`;
 
   await sendEmail({
@@ -89,6 +97,33 @@ export async function sendJobDeletedClientEmail(params: {
   const message =
     `Your job "${params.jobTitle}" has been removed from GoodHive by our team. ` +
     "If you believe this was a mistake, reply to this email and we will look into it.";
+  const text = `${message}\n\nDashboard: ${dashboardUrl}`;
+
+  await sendEmail({
+    react: React.createElement(JobStatusChangeTemplate, {
+      companyName: params.companyName ?? undefined,
+      jobLink: dashboardUrl,
+      jobTitle: params.jobTitle,
+      message,
+      name: params.companyName?.trim() || "there",
+    }),
+    subject,
+    text,
+    to: params.companyEmail,
+  });
+}
+
+export async function sendJobHiredClientEmail(params: {
+  companyName?: string | null;
+  companyEmail: string;
+  jobTitle: string;
+}) {
+  const dashboardUrl = `${GOODHIVE_BASE_URL}/companies/dashboard/jobs`;
+  const subject = `Your job "${params.jobTitle}" is now marked as filled`;
+  const message =
+    `Your job "${params.jobTitle}" has been marked as filled (hired) on GoodHive. ` +
+    "It stays visible on the site with a filled badge and no longer accepts applications. " +
+    "Applicants have been notified. If this was a mistake, reply to this email and we will look into it.";
   const text = `${message}\n\nDashboard: ${dashboardUrl}`;
 
   await sendEmail({

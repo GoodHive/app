@@ -2,6 +2,7 @@ import sql from "@/lib/db";
 import {
   sendJobClosedApplicantEmail,
   sendJobDeletedClientEmail,
+  sendJobHiredClientEmail,
   sendJobStatusAdminEmail,
 } from "@/lib/email/job-status";
 import { createNotification } from "@/lib/notifications";
@@ -34,9 +35,9 @@ export interface JobStatusChange {
 export interface JobStatusNotifyOptions {
   /** Email the GoodHive admin inbox about this transition. */
   adminEmail?: boolean;
-  /** In-app + email every applicant of the job (job closed/deleted). */
+  /** In-app + email every applicant of the job (job closed/hired/deleted). */
   notifyApplicants?: boolean;
-  /** In-app + email the owning company (admin deleted their job). */
+  /** In-app + email the owning company (admin deleted/filled their job). */
   notifyClient?: boolean;
   clientUserId?: string | null;
   clientEmail?: string | null;
@@ -77,6 +78,7 @@ async function notifyApplicantsOfJobEnd(
   change: JobStatusChange,
 ): Promise<void> {
   const deleted = change.toStatus === "deleted";
+  const hired = change.toStatus === "hired";
   const jobTitle = change.jobTitle?.trim() || "GoodHive job";
 
   let applicants: Array<{
@@ -101,13 +103,17 @@ async function notifyApplicantsOfJobEnd(
     if (applicant.applicant_user_id) {
       await createNotification({
         userId: applicant.applicant_user_id,
-        type: deleted ? "job_deleted" : "job_closed",
+        type: deleted ? "job_deleted" : hired ? "job_hired" : "job_closed",
         title: deleted
           ? `"${jobTitle}" was removed`
-          : `"${jobTitle}" has been closed`,
+          : hired
+            ? `"${jobTitle}" has been filled`
+            : `"${jobTitle}" has been closed`,
         body: deleted
           ? "The job you applied to has been removed from GoodHive."
-          : "The company closed this job, so your application will not move forward.",
+          : hired
+            ? "This role has been filled, so your application will not move forward."
+            : "The company closed this job, so your application will not move forward.",
         data: { jobId: change.jobId },
       });
     }
@@ -118,6 +124,7 @@ async function notifyApplicantsOfJobEnd(
           applicantEmail: applicant.applicant_email.trim(),
           companyName: change.companyName,
           deleted,
+          hired,
           jobTitle,
         });
       } catch (error) {
@@ -127,30 +134,43 @@ async function notifyApplicantsOfJobEnd(
   }
 }
 
-async function notifyClientOfJobDeleted(
+async function notifyClientOfJobEnd(
   change: JobStatusChange,
   options: JobStatusNotifyOptions,
 ): Promise<void> {
+  const hired = change.toStatus === "hired";
   const jobTitle = change.jobTitle?.trim() || "GoodHive job";
   const clientUserId = asUuid(options.clientUserId);
   if (clientUserId) {
     await createNotification({
       userId: clientUserId,
-      type: "job_deleted",
-      title: `"${jobTitle}" was removed`,
-      body: "Your job was removed by the GoodHive team.",
+      type: hired ? "job_hired" : "job_deleted",
+      title: hired
+        ? `"${jobTitle}" is marked as filled`
+        : `"${jobTitle}" was removed`,
+      body: hired
+        ? "Your job was marked as filled by the GoodHive team. It stays visible with a filled badge."
+        : "Your job was removed by the GoodHive team.",
       data: { jobId: change.jobId },
     });
   }
   if (options.clientEmail?.trim()) {
     try {
-      await sendJobDeletedClientEmail({
-        companyEmail: options.clientEmail.trim(),
-        companyName: change.companyName,
-        jobTitle,
-      });
+      if (hired) {
+        await sendJobHiredClientEmail({
+          companyEmail: options.clientEmail.trim(),
+          companyName: change.companyName,
+          jobTitle,
+        });
+      } else {
+        await sendJobDeletedClientEmail({
+          companyEmail: options.clientEmail.trim(),
+          companyName: change.companyName,
+          jobTitle,
+        });
+      }
     } catch (error) {
-      console.error("Failed to email client about job deletion:", error);
+      console.error("Failed to email client about job end:", error);
     }
   }
 }
@@ -185,6 +205,6 @@ export async function handleJobStatusChange(
   }
 
   if (options.notifyClient) {
-    await notifyClientOfJobDeleted(change, options);
+    await notifyClientOfJobEnd(change, options);
   }
 }

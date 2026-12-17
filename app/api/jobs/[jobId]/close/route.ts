@@ -36,6 +36,9 @@ export async function POST(
     if (currentStatus === "closed") {
       return NextResponse.json({ success: false, error: "Job is already closed" }, { status: 409 });
     }
+    if (currentStatus === "hired") {
+      return NextResponse.json({ success: false, error: "Job is already marked as filled" }, { status: 409 });
+    }
 
     await sql`
       UPDATE goodhive.job_offers
