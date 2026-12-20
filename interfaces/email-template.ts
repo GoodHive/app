@@ -8,4 +8,5 @@ export interface EmailTemplateProps {
   companyName?: string;
   feedback?: string;
   jobTitle?: string;
+  details?: string[];
 }

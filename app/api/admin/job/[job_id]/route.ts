@@ -2,7 +2,42 @@ import { NextRequest, NextResponse } from "next/server";
 import sql from "@/lib/db";
 import { requireAdminAuth } from "@/app/lib/admin-auth";
 import { logAdminAction } from "@/app/lib/admin-audit";
-import { handleJobStatusChange } from "@/lib/jobs/status-changes";
+import {
+  changedFieldLabels,
+  notifyCompanyOfAdminChange,
+} from "@/lib/email/admin-changes";
+import { GOODHIVE_BASE_URL } from "@/lib/email/resend-sender";
+import { handleJobStatusChange, loadJobApplicants } from "@/lib/jobs/status-changes";
+
+const JOB_FIELD_LABELS: Record<string, string> = {
+  title: "Title",
+  description: "Description",
+  type_engagement: "Engagement type",
+  job_type: "Job type",
+  project_type: "Project type",
+  duration: "Duration",
+  skills: "Skills",
+  budget: "Budget",
+  chain: "Chain",
+  currency: "Currency",
+  published: "Visibility (published)",
+  image_url: "Image",
+};
+
+// Company email, falling back to the account email when the profile has none.
+async function getJobOwnerContact(userId: string | null | undefined) {
+  if (!userId) return { email: null, companyName: null };
+  const [row] = await sql<{ email: string | null; company_name: string | null }[]>`
+    SELECT
+      COALESCE(NULLIF(TRIM(c.email), ''), NULLIF(TRIM(u.email), '')) AS email,
+      c.designation AS company_name
+    FROM goodhive.users u
+    LEFT JOIN goodhive.companies c ON c.user_id = u.userid
+    WHERE u.userid = ${userId}::uuid
+    LIMIT 1
+  `.catch(() => []);
+  return { email: row?.email ?? null, companyName: row?.company_name ?? null };
+}
 
 const ADMIN_LOCKED_FIELDS = [
   "payment_token_address",
@@ -77,13 +112,18 @@ export async function PUT(
       is_test,
     } = body;
 
-    const [previousJob] = await sql<{
-      published: boolean | null;
-      review_status: string | null;
-      title: string | null;
-      company_name: string | null;
-    }[]>`
-      SELECT published, review_status, title, company_name
+    const [previousJob] = await sql<
+      {
+        published: boolean | null;
+        review_status: string | null;
+        title: string | null;
+        company_name: string | null;
+        user_id: string | null;
+      }[]
+    >`
+      SELECT published, review_status, title, company_name, user_id,
+        description, type_engagement, job_type, project_type, duration,
+        skills, budget, chain, currency, image_url
       FROM goodhive.job_offers WHERE id = ${job_id}
     `;
 
@@ -129,6 +169,29 @@ export async function PUT(
       });
     }
 
+    // The owning company hears about every admin edit to their job.
+    if (previousJob) {
+      const changed = changedFieldLabels(
+        previousJob as unknown as Record<string, unknown>,
+        updatedJob[0],
+        JOB_FIELD_LABELS,
+      );
+      if (changed.length > 0) {
+        const contact = await getJobOwnerContact(previousJob.user_id);
+        const jobTitle = updatedJob[0].title || previousJob.title || "your job";
+        await notifyCompanyOfAdminChange({
+          userId: previousJob.user_id,
+          email: contact.email,
+          companyName: contact.companyName ?? previousJob.company_name,
+          title: `Your job "${jobTitle}" was updated by the GoodHive team`,
+          message: `The GoodHive team edited your job "${jobTitle}".`,
+          details: changed,
+          link: `${GOODHIVE_BASE_URL}/companies/dashboard/jobs`,
+          data: { jobId: job_id },
+        });
+      }
+    }
+
     return NextResponse.json(updatedJob[0], { status: 200 });
   } catch (error) {
     console.error("Error updating job:", error);
@@ -156,6 +219,9 @@ export async function DELETE(
         { status: 400 }
       );
     }
+
+    // job_applications cascades on delete, so capture applicants first.
+    const applicants = await loadJobApplicants(job_id);
 
     // Delete job sections if they exist
     await sql`DELETE FROM goodhive.job_sections WHERE job_id = ${job_id}`;
@@ -198,6 +264,7 @@ export async function DELETE(
       },
       {
         notifyApplicants: true,
+        applicants,
         notifyClient: true,
         clientUserId: deletedJob.user_id ?? null,
         clientEmail: clientRows?.email ?? null,

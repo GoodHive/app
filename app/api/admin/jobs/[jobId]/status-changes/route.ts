@@ -5,6 +5,9 @@ import sql from "@/lib/db";
 
 export const revalidate = 0;
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // Status-change history for one job (admin job page "Status History").
 // Rows come from goodhive.job_status_changes, written by
 // lib/jobs/status-changes.ts on every lifecycle transition. The log has
@@ -18,6 +21,12 @@ export async function GET(
     if (authError) return authError;
 
     const { jobId } = params;
+    if (!UUID_PATTERN.test(jobId)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid job id" },
+        { status: 400 },
+      );
+    }
     const changes = await sql`
       SELECT
         id, job_id, job_title, company_name, from_status, to_status,

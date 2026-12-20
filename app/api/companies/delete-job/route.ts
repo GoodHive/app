@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth/sessionUtils";
 import sql from "@/lib/db";
 import { canCompanyDeleteJob } from "@/lib/jobs/review";
-import { handleJobStatusChange } from "@/lib/jobs/status-changes";
+import { handleJobStatusChange, loadJobApplicants } from "@/lib/jobs/status-changes";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -55,6 +55,9 @@ export async function DELETE(request: Request) {
       );
     }
 
+    // job_applications cascades on delete, so capture applicants first.
+    const applicants = await loadJobApplicants(id);
+
     await sql`
       DELETE FROM goodhive.job_offers
       WHERE id = ${id}::uuid AND user_id = ${sessionUser.user_id}::uuid
@@ -70,7 +73,7 @@ export async function DELETE(request: Request) {
         actorUserId: sessionUser.user_id,
         actorRole: "company",
       },
-      { adminEmail: true, notifyApplicants: true },
+      { adminEmail: true, notifyApplicants: true, applicants },
     );
 
     return NextResponse.json({ message: "Job deleted" });

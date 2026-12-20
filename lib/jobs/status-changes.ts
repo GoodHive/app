@@ -41,6 +41,18 @@ export interface JobStatusNotifyOptions {
   notifyClient?: boolean;
   clientUserId?: string | null;
   clientEmail?: string | null;
+  /**
+   * Applicants captured BEFORE a delete. job_applications cascades on
+   * job_offers, so by the time the delete returns they are gone; delete
+   * callers must pass the result of loadJobApplicants() taken beforehand.
+   */
+  applicants?: JobApplicant[];
+}
+
+export interface JobApplicant {
+  applicant_user_id: string | null;
+  applicant_name: string | null;
+  applicant_email: string | null;
 }
 
 const UUID_PATTERN =
@@ -74,63 +86,86 @@ export async function recordJobStatusChange(
   }
 }
 
-async function notifyApplicantsOfJobEnd(
-  change: JobStatusChange,
-): Promise<void> {
-  const deleted = change.toStatus === "deleted";
-  const hired = change.toStatus === "hired";
-  const jobTitle = change.jobTitle?.trim() || "GoodHive job";
-
-  let applicants: Array<{
-    applicant_user_id: string | null;
-    applicant_name: string | null;
-    applicant_email: string | null;
-  }> = [];
+/**
+ * Applicants still waiting on a decision. Hired and rejected applicants
+ * already have an outcome, so "your application will not move forward"
+ * would be wrong (or redundant) for them.
+ */
+export async function loadJobApplicants(jobId: string): Promise<JobApplicant[]> {
   try {
-    applicants = await sql<typeof applicants>`
+    return await sql<JobApplicant[]>`
       SELECT DISTINCT ON (applicant_user_id)
         applicant_user_id, applicant_name, applicant_email
       FROM goodhive.job_applications
-      WHERE job_id = ${change.jobId}::uuid
+      WHERE job_id = ${jobId}::uuid
+        AND status NOT IN ('hired', 'rejected')
       ORDER BY applicant_user_id, created_at ASC
     `;
   } catch (error) {
     console.error("Failed to load applicants for job-end notice:", error);
-    return;
+    return [];
   }
+}
 
-  for (const applicant of applicants) {
-    if (applicant.applicant_user_id) {
-      await createNotification({
-        userId: applicant.applicant_user_id,
-        type: deleted ? "job_deleted" : hired ? "job_hired" : "job_closed",
-        title: deleted
-          ? `"${jobTitle}" was removed`
-          : hired
-            ? `"${jobTitle}" has been filled`
-            : `"${jobTitle}" has been closed`,
-        body: deleted
-          ? "The job you applied to has been removed from GoodHive."
-          : hired
-            ? "This role has been filled, so your application will not move forward."
-            : "The company closed this job, so your application will not move forward.",
-        data: { jobId: change.jobId },
+async function notifyApplicantOfJobEnd(
+  applicant: JobApplicant,
+  change: JobStatusChange,
+  jobTitle: string,
+): Promise<void> {
+  const deleted = change.toStatus === "deleted";
+  const hired = change.toStatus === "hired";
+  if (applicant.applicant_user_id) {
+    await createNotification({
+      userId: applicant.applicant_user_id,
+      type: deleted ? "job_deleted" : hired ? "job_hired" : "job_closed",
+      title: deleted
+        ? `"${jobTitle}" was removed`
+        : hired
+          ? `"${jobTitle}" has been filled`
+          : `"${jobTitle}" has been closed`,
+      body: deleted
+        ? "The job you applied to has been removed from GoodHive."
+        : hired
+          ? "This role has been filled, so your application will not move forward."
+          : "The company closed this job, so your application will not move forward.",
+      data: { jobId: change.jobId },
+    });
+  }
+  if (applicant.applicant_email?.trim()) {
+    try {
+      await sendJobClosedApplicantEmail({
+        applicantName: applicant.applicant_name,
+        applicantEmail: applicant.applicant_email.trim(),
+        companyName: change.companyName,
+        deleted,
+        hired,
+        jobTitle,
       });
+    } catch (error) {
+      console.error("Failed to email applicant about job end:", error);
     }
-    if (applicant.applicant_email?.trim()) {
-      try {
-        await sendJobClosedApplicantEmail({
-          applicantName: applicant.applicant_name,
-          applicantEmail: applicant.applicant_email.trim(),
-          companyName: change.companyName,
-          deleted,
-          hired,
-          jobTitle,
-        });
-      } catch (error) {
-        console.error("Failed to email applicant about job end:", error);
-      }
-    }
+  }
+}
+
+const APPLICANT_NOTIFY_BATCH_SIZE = 10;
+
+async function notifyApplicantsOfJobEnd(
+  change: JobStatusChange,
+  options: JobStatusNotifyOptions,
+): Promise<void> {
+  const jobTitle = change.jobTitle?.trim() || "GoodHive job";
+  const applicants =
+    options.applicants ?? (await loadJobApplicants(change.jobId));
+
+  // Bounded parallelism: one slow send must not serialise a job with many
+  // applicants into a request timeout. Per-applicant errors are already
+  // swallowed in notifyApplicantOfJobEnd.
+  for (let i = 0; i < applicants.length; i += APPLICANT_NOTIFY_BATCH_SIZE) {
+    await Promise.allSettled(
+      applicants
+        .slice(i, i + APPLICANT_NOTIFY_BATCH_SIZE)
+        .map((applicant) => notifyApplicantOfJobEnd(applicant, change, jobTitle)),
+    );
   }
 }
 
@@ -201,7 +236,7 @@ export async function handleJobStatusChange(
   }
 
   if (options.notifyApplicants) {
-    await notifyApplicantsOfJobEnd(change);
+    await notifyApplicantsOfJobEnd(change, options);
   }
 
   if (options.notifyClient) {

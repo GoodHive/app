@@ -7,6 +7,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AlertTriangle } from "lucide-react";
@@ -24,6 +25,13 @@ interface DeleteConfirmDialogProps {
     jobs?: number;
   };
   loading: boolean;
+  /** Optional checkbox, shown only when the record has related jobs. */
+  notifyOption?: {
+    label: string;
+    description?: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+  };
 }
 
 export function DeleteConfirmDialog({
@@ -35,6 +43,7 @@ export function DeleteConfirmDialog({
   entityId,
   relatedData,
   loading,
+  notifyOption,
 }: DeleteConfirmDialogProps) {
   const [confirmText, setConfirmText] = useState("");
 
@@ -112,6 +121,33 @@ export function DeleteConfirmDialog({
                 </div>
               )}
           </div>
+
+          {notifyOption && relatedData?.jobs ? (
+            <label
+              htmlFor="notify-applicants"
+              className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-3"
+            >
+              <Checkbox
+                id="notify-applicants"
+                checked={notifyOption.checked}
+                onCheckedChange={(value) =>
+                  notifyOption.onChange(value === true)
+                }
+                disabled={loading}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="block text-sm font-medium text-gray-900">
+                  {notifyOption.label}
+                </span>
+                {notifyOption.description ? (
+                  <span className="block text-xs text-gray-500">
+                    {notifyOption.description}
+                  </span>
+                ) : null}
+              </span>
+            </label>
+          ) : null}
 
           <div className="space-y-1.5">
             <Label
