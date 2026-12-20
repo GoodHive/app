@@ -81,6 +81,7 @@ export default function AdminManageUsers() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [notifyApplicants, setNotifyApplicants] = useState(true);
   const [userToDelete, setUserToDelete] = useState<{
     id: string;
     email: string;
@@ -145,6 +146,8 @@ export default function AdminManageUsers() {
       setDeleteLoading(true);
       const response = await fetch(`/api/admin/users/${userToDelete.id}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notifyApplicants }),
       });
 
       if (response.status === 401) {
@@ -339,6 +342,7 @@ export default function AdminManageUsers() {
                     email: row.email,
                     name: `${row.first_name} ${row.last_name}`,
                   });
+                  setNotifyApplicants(true);
                   await fetchUserRelatedData(row.userid);
                   setShowDeleteDialog(true);
                 }}
@@ -463,6 +467,13 @@ export default function AdminManageUsers() {
         entityId={userToDelete?.id || ""}
         relatedData={relatedData}
         loading={deleteLoading}
+        notifyOption={{
+          label: "Notify applicants",
+          description:
+            "Email and notify people who applied to this user's jobs that the jobs were removed. Untick for spam or test accounts.",
+          checked: notifyApplicants,
+          onChange: setNotifyApplicants,
+        }}
       />
     </AdminPageLayout>
   );

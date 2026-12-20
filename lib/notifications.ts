@@ -5,6 +5,7 @@ export type NotificationType =
   | "job_rejected"
   | "job_closed"
   | "job_deleted"
+  | "admin_update"
   | "assignment_request"
   | "assignment_accepted"
   | "assignment_rejected"

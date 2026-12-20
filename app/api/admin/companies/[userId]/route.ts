@@ -7,8 +7,29 @@ import { updateCompanySchema, validateInput } from "@/app/lib/admin-validations"
 import { notifyCompanyReviewOutcome } from "@/lib/email/company-review";
 import { resolveJobReviewStatus, type JobReviewStatus } from "@/lib/jobs/review";
 import { logAdminAction } from "@/app/lib/admin-audit";
+import {
+  changedFieldLabels,
+  notifyCompanyOfAdminChange,
+} from "@/lib/email/admin-changes";
+import { GOODHIVE_BASE_URL } from "@/lib/email/resend-sender";
 
 export const dynamic = "force-dynamic";
+
+const COMPANY_FIELD_LABELS: Record<string, string> = {
+  designation: "Company name",
+  headline: "Headline",
+  email: "Contact email",
+  phone_country_code: "Phone country code",
+  phone_number: "Phone number",
+  address: "Address",
+  city: "City",
+  country: "Country",
+  linkedin: "LinkedIn",
+  twitter: "Twitter",
+  github: "GitHub",
+  telegram: "Telegram",
+  published: "Profile visibility",
+};
 
 type CompanyRow = {
   address: string | null;
@@ -249,8 +270,13 @@ export async function PUT(
 
     // This route is also the general edit form, so only email when the
     // company actually goes from not approved to approved.
-    const [before] = await sql<{ approved: boolean | null }[]>`
-      SELECT approved FROM goodhive.companies WHERE user_id = ${userId}
+    const [before] = await sql<
+      ({ approved: boolean | null } & Record<string, unknown>)[]
+    >`
+      SELECT approved, designation, headline, email, phone_country_code,
+        phone_number, address, city, country, linkedin, twitter, github,
+        telegram, published
+      FROM goodhive.companies WHERE user_id = ${userId}
     `;
 
     await sql`
@@ -275,6 +301,29 @@ export async function PUT(
 
     if (before && before.approved !== true && validatedBody.approved === true) {
       await notifyCompanyReviewOutcome({ userIds: [userId], outcome: "approved" });
+    }
+
+    // Approval has its own email above; any other admin edit is reported here.
+    if (before) {
+      const [after] = await sql<Record<string, unknown>[]>`
+        SELECT designation, headline, email, phone_country_code, phone_number,
+          address, city, country, linkedin, twitter, github, telegram, published
+        FROM goodhive.companies WHERE user_id = ${userId}
+      `;
+      const changed = after
+        ? changedFieldLabels(before, after, COMPANY_FIELD_LABELS)
+        : [];
+      if (changed.length > 0) {
+        await notifyCompanyOfAdminChange({
+          userId,
+          email: (after.email as string | null) ?? (before.email as string | null),
+          companyName: (after.designation as string | null) ?? null,
+          title: "Your company profile was updated by the GoodHive team",
+          message: "The GoodHive team edited your company profile.",
+          details: changed,
+          link: `${GOODHIVE_BASE_URL}/companies/dashboard`,
+        });
+      }
     }
 
     await logAdminAction({
@@ -315,6 +364,14 @@ export async function DELETE(
       });
     }
 
+    const [company] = await sql<{ email: string | null; designation: string | null }[]>`
+      SELECT COALESCE(NULLIF(TRIM(c.email), ''), NULLIF(TRIM(u.email), '')) AS email,
+        c.designation
+      FROM goodhive.companies c
+      LEFT JOIN goodhive.users u ON u.userid = c.user_id
+      WHERE c.user_id = ${userId}
+    `;
+
     const result = await sql`
       DELETE FROM goodhive.companies
       WHERE user_id = ${userId}
@@ -325,6 +382,14 @@ export async function DELETE(
         status: 404,
       });
     }
+
+    await notifyCompanyOfAdminChange({
+      userId,
+      email: company?.email,
+      companyName: company?.designation,
+      title: "Your company profile was removed by the GoodHive team",
+      message: "The GoodHive team removed your company profile.",
+    });
 
     await logAdminAction({ action: "company.deleted", targetType: "company", targetId: userId });
 

@@ -41,7 +41,7 @@ export async function sendJobStatusAdminEmail(params: {
       jobLink: adminUrl,
       jobTitle: params.jobTitle,
       message,
-      name: "Benoit",
+      name: "GoodHive team",
     }),
     subject,
     text,
