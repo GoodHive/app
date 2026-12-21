@@ -113,6 +113,33 @@ export async function sendJobDeletedClientEmail(params: {
   });
 }
 
+export async function sendJobLiveClientEmail(params: {
+  companyName?: string | null;
+  companyEmail: string;
+  jobId: string;
+  jobTitle: string;
+}) {
+  const jobUrl = `${GOODHIVE_BASE_URL}/jobs/${params.jobId}`;
+  const subject = `Your job "${params.jobTitle}" is now live`;
+  const message =
+    `Your job "${params.jobTitle}" is now live on GoodHive and visible to talents, ` +
+    "who can start applying. You can manage it from your jobs dashboard.";
+  const text = `${message}\n\nJob: ${jobUrl}`;
+
+  await sendEmail({
+    react: React.createElement(JobStatusChangeTemplate, {
+      companyName: params.companyName ?? undefined,
+      jobLink: jobUrl,
+      jobTitle: params.jobTitle,
+      message,
+      name: params.companyName?.trim() || "there",
+    }),
+    subject,
+    text,
+    to: params.companyEmail,
+  });
+}
+
 export async function sendJobHiredClientEmail(params: {
   companyName?: string | null;
   companyEmail: string;

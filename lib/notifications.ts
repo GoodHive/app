@@ -3,6 +3,7 @@ import sql from "@/lib/db";
 export type NotificationType =
   | "job_approved"
   | "job_rejected"
+  | "job_live"
   | "job_closed"
   | "job_hired"
   | "job_deleted"

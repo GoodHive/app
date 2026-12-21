@@ -3,6 +3,7 @@ import {
   sendJobClosedApplicantEmail,
   sendJobDeletedClientEmail,
   sendJobHiredClientEmail,
+  sendJobLiveClientEmail,
   sendJobStatusAdminEmail,
 } from "@/lib/email/job-status";
 import { createNotification } from "@/lib/notifications";
@@ -37,7 +38,7 @@ export interface JobStatusNotifyOptions {
   adminEmail?: boolean;
   /** In-app + email every applicant of the job (job closed/hired/deleted). */
   notifyApplicants?: boolean;
-  /** In-app + email the owning company (admin deleted/filled their job). */
+  /** In-app + email the owning company (job went live, or admin deleted/filled it). */
   notifyClient?: boolean;
   clientUserId?: string | null;
   clientEmail?: string | null;
@@ -210,6 +211,35 @@ async function notifyClientOfJobEnd(
   }
 }
 
+async function notifyClientOfJobLive(
+  change: JobStatusChange,
+  options: JobStatusNotifyOptions,
+): Promise<void> {
+  const jobTitle = change.jobTitle?.trim() || "GoodHive job";
+  const clientUserId = asUuid(options.clientUserId);
+  if (clientUserId) {
+    await createNotification({
+      userId: clientUserId,
+      type: "job_live",
+      title: `"${jobTitle}" is now live`,
+      body: "Your job is visible to talents, who can now apply.",
+      data: { jobId: change.jobId },
+    });
+  }
+  if (options.clientEmail?.trim()) {
+    try {
+      await sendJobLiveClientEmail({
+        companyEmail: options.clientEmail.trim(),
+        companyName: change.companyName,
+        jobId: change.jobId,
+        jobTitle,
+      });
+    } catch (error) {
+      console.error("Failed to email client about job going live:", error);
+    }
+  }
+}
+
 /**
  * Record a job status transition and notify whoever the caller flags.
  * Call AFTER the status UPDATE has succeeded. Never throws.
@@ -240,6 +270,10 @@ export async function handleJobStatusChange(
   }
 
   if (options.notifyClient) {
-    await notifyClientOfJobEnd(change, options);
+    if (change.toStatus === "active") {
+      await notifyClientOfJobLive(change, options);
+    } else {
+      await notifyClientOfJobEnd(change, options);
+    }
   }
 }

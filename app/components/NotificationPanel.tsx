@@ -31,6 +31,7 @@ interface NotificationPanelProps {
 function getIcon(type: string) {
   switch (type) {
     case "job_approved":
+    case "job_live":
       return <CheckCircle2 className="w-4 h-4 text-emerald-500" />;
     case "job_rejected":
       return <XCircle className="w-4 h-4 text-rose-500" />;
@@ -59,6 +60,8 @@ function getHref(notification: Notification): string | null {
     // company to the next step instead.
     case "job_approved":
       return d.jobId ? `/companies/dashboard/jobs?activate=${d.jobId}` : null;
+    case "job_live":
+      return d.jobId ? `/jobs/${d.jobId}` : null;
     case "job_rejected":
       return d.jobId ? `/companies/create-job?id=${d.jobId}` : null;
     case "assignment_request":

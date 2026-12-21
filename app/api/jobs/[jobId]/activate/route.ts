@@ -83,6 +83,15 @@ export async function POST(
       WHERE id = ${jobId}::uuid
     `;
 
+    // Company email, falling back to the account email when the profile has none.
+    const [owner] = await sql<{ email: string | null }[]>`
+      SELECT COALESCE(NULLIF(TRIM(c.email), ''), NULLIF(TRIM(u.email), '')) AS email
+      FROM goodhive.users u
+      LEFT JOIN goodhive.companies c ON c.user_id = u.userid
+      WHERE u.userid = ${job.user_id}::uuid
+      LIMIT 1
+    `.catch(() => []);
+
     await handleJobStatusChange(
       {
         jobId,
@@ -93,7 +102,12 @@ export async function POST(
         actorUserId: sessionUser.user_id,
         actorRole: "company",
       },
-      { adminEmail: true },
+      {
+        adminEmail: true,
+        notifyClient: true,
+        clientUserId: job.user_id,
+        clientEmail: owner?.email ?? null,
+      },
     );
 
     return NextResponse.json(
