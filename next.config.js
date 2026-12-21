@@ -27,6 +27,11 @@ const nextConfig = {
     ];
   },
   images: {
+    // Vercel's image optimizer is over its usage limit and answers every
+    // /_next/image request with 402 (OPTIMIZED_IMAGE_REQUEST_PAYMENT_REQUIRED),
+    // which broke company logos site-wide. Serve originals directly instead.
+    // Remove this once the Vercel plan/quota is sorted out.
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: "https",
