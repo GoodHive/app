@@ -16,7 +16,29 @@ interface RateLimitStore {
 // Note: In production, use Redis or similar for distributed systems
 const rateLimitStore: RateLimitStore = {};
 
+const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+// Local development: every request shares the "unknown" bucket and page
+// polling exhausts it. Host and x-forwarded-for are both client-controlled
+// (Next only fills x-forwarded-for when absent), so neither proves a request
+// is local. The skip therefore needs an explicit opt-in that only a local
+// .env sets; never set RATE_LIMIT_SKIP_LOCALHOST in a deployed environment.
+function isLocalRequest(request: NextRequest): boolean {
+  if (process.env.RATE_LIMIT_SKIP_LOCALHOST !== "true") return false;
+
+  // nextUrl.hostname is the bind address under the standalone server, so
+  // read the Host header and drop the port ("[::1]:3000" keeps its brackets).
+  const host = (request.headers.get("host") ?? "")
+    .toLowerCase()
+    .replace(/:\d+$/, "");
+  return LOCAL_HOSTNAMES.has(host);
+}
+
 export function rateLimit(request: NextRequest) {
+  if (isLocalRequest(request)) {
+    return NextResponse.next();
+  }
+
   const ip = request.ip || "unknown";
   const path = request.nextUrl.pathname;
   const now = Date.now();
