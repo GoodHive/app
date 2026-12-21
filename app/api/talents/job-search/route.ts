@@ -19,7 +19,7 @@ export async function GET(request: Request) {
       duration: item.duration,
       rate: item.rate_per_hour,
       budget: item.budget,
-      skills: item.skills.split(","),
+      skills: item.skills ? item.skills.split(",") : [],
     }));
 
     return new Response(JSON.stringify(formattedJobs));
